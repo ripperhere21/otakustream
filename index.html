@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>OtakuStream Premium Tracker & Hub</title>
+    <style>
+        /* Base Setup */
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: sans-serif; }
+        body { background-color: #111217; color: #ffffff; padding-bottom: 60px; }
+        
+        /* Top Navigation Bar */
+        .app-header { background-color: #1a1b23; border-bottom: 1px solid #2b2c3a; padding: 15px 40px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 2000; }
+        .brand h1 { font-size: 24px; }
+        .brand h1 span { color: #ff3e3e; }
+        .main-nav { display: flex; gap: 20px; }
+        .nav-link { background: none; border: none; color: #888; font-size: 15px; font-weight: bold; cursor: pointer; padding: 8px 16px; border-radius: 4px; transition: 0.2s; }
+        .nav-link.active, .nav-link:hover { color: #fff; background-color: #ff3e3e; }
+
+        .container { padding: 40px; max-width: 1400px; margin: 0 auto; }
+        h2 { font-size: 20px; margin: 25px 0 15px 0; padding-left: 10px; border-left: 4px solid #ff3e3e; }
+        
+        /* App View Management States */
+        .view-section { display: none; }
+        .view-section.active { display: block; }
+
+        /* Search Dashboard Panel */
+        .dashboard-box { background-color: #1a1b23; padding: 20px; border-radius: 8px; border: 1px solid #2b2c3a; margin-bottom: 25px; display: flex; gap: 15px; align-items: center; position: relative; z-index: 3000; }
+        .input-container { position: relative; flex: 2; }
+        .dashboard-box input { background-color: #111217; border: 1px solid #333; color: white; padding: 12px; border-radius: 5px; font-size: 14px; outline: none; width: 100%; }
+        .dashboard-box input:focus { border-color: #ff3e3e; }
+
+        /* FIX: Adjusted overflow layers to prevent dropdown options from clipping */
+        .suggestions-panel { position: absolute; top: 100%; left: 0; right: 0; background-color: #1a1b23; border: 1px solid #333; border-radius: 5px; max-height: 480px; overflow-y: visible; z-index: 4000; margin-top: 5px; display: none; box-shadow: 0px 8px 24px rgba(0,0,0,0.6); }
+        .suggestion-item { padding: 12px 15px; cursor: default; font-size: 14px; border-bottom: 1px solid #222; display: flex; align-items: center; justify-content: space-between; gap: 12px; position: relative; overflow: visible; }
+        .suggestion-item:hover { background-color: #22232d; }
+        .suggestion-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+        .suggestion-item img { width: 40px; height: 55px; object-fit: cover; border-radius: 3px; flex-shrink: 0; }
+        .suggestion-details { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .suggestion-title { font-weight: bold; font-size: 14px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .suggestion-meta { font-size: 11px; color: #aaa; }
+
+        /* Catalog Feed Filters & Grids */
+        .catalog-tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+        .cat-btn { background-color: #1a1b23; border: 1px solid #2b2c3a; color: #aaa; padding: 8px 16px; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: bold; }
+        .cat-btn.active, .cat-btn:hover { background-color: #ff3e3e; border-color: #ff3e3e; color: #fff; }
+        
+        /* Public Catalogue Grid Cards */
+        .catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 20px; }
+        .catalog-card { background-color: #1a1b23; border-radius: 8px; border: 1px solid #2b2c3a; overflow: visible; position: relative; display: flex; flex-direction: column; transition: transform 0.2s; }
+        .catalog-card:hover { transform: translateY(-4px); }
+        .catalog-card img { width: 100%; height: 240px; object-fit: cover; border-top-left-radius: 7px; border-top-right-radius: 7px; }
+        .catalog-info { padding: 12px; flex-grow: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; position: relative; }
+        .catalog-title { font-size: 14px; font-weight: bold; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .catalog-meta { font-size: 11px; color: #ff3e3e; font-weight: bold; }
+
+        /* Dropdown Menu Styles */
+        .dropdown-container { position: relative; width: 100%; }
+        .dropdown-trigger-btn { background-color: #2b2c3a; color: #fff; border: none; padding: 8px; border-radius: 4px; font-size: 11px; font-weight: bold; cursor: pointer; text-align: center; width: 100%; transition: 0.2s; display: flex; justify-content: center; align-items: center; gap: 4px; }
+        .dropdown-trigger-btn:hover { background-color: #ff3e3e; }
+        
+        /* FIX: Dropdowns now render below search suggestions dynamically to remain fully scannable */
+        .dropdown-menu-content { display: none; position: absolute; top: 100%; left: 0; width: 100%; background-color: #1a1b23; border: 1px solid #333; border-radius: 4px; box-shadow: 0px 4px 12px rgba(0,0,0,0.5); z-index: 5000; margin-top: 4px; }
+        .catalog-card .dropdown-menu-content { top: auto; bottom: 100%; margin-top: 0; margin-bottom: 4px; }
+        
+        .dropdown-menu-content button { width: 100%; background: none; border: none; color: #eee; padding: 8px 12px; text-align: left; font-size: 11px; cursor: pointer; font-weight: bold; }
+        .dropdown-menu-content button:hover { background-color: #2b2c3a; color: #fff; }
+        .dropdown-menu-content button.ptw-opt:hover { color: #b97eff; }
+        .dropdown-menu-content button.wtc-opt:hover { color: #3effa2; }
+        .dropdown-menu-content button.cmp-opt:hover { color: #3e92ff; }
+
+        /* Watchlist Filter Navigation Tabs */
+        .tabs { display: flex; gap: 15px; margin-bottom: 25px; border-bottom: 1px solid #222; padding-bottom: 15px; }
+        .tab-btn { background: none; border: none; color: #888; font-size: 14px; cursor: pointer; padding: 5px 10px; }
+        .tab-btn.active, .tab-btn:hover { color: #ff3e3e; font-weight: bold; }
+
+        /* Watchlist Grid Display */
+        .anime-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; }
+        .anime-card { background-color: #1a1b23; border-radius: 8px; padding: 15px; border: 1px solid #2b2c3a; display: flex; gap: 15px; align-items: center; }
+        .anime-card .card-thumb { width: 70px; height: 100px; object-fit: cover; border-radius: 4px; }
+        .card-details { flex-grow: 1; display: flex; flex-direction: column; justify-content: space-between; height: 100px; }
+        .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 5px; }
+        .anime-title { font-size: 15px; font-weight: bold; }
+        
+        /* Badges & Counter Systems */
+        .status-badge { font-size: 10px; padding: 4px 8px; border-radius: 4px; font-weight: bold; border: none; cursor: pointer; text-transform: capitalize; }
+        .status-badge.watching { background-color: rgba(62, 255, 162, 0.15); color: #3effa2; }
+        .status-badge.completed { background-color: rgba(62, 146, 255, 0.15); color: #3e92ff; }
+        .status-badge.paused { background-color: rgba(255, 193, 7, 0.15); color: #ffc107; }
+        .status-badge.dropped { background-color: rgba(255, 82, 82, 0.15); color: #ff5252; }
+        .status-badge.plan-to-watch { background-color: rgba(170, 100, 255, 0.15); color: #b97eff; }
+        
+        .episode-module { background-color: #111217; padding: 8px 12px; border-radius: 6px; margin-top: 5px; }
+        .counter-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+        .ep-label { font-size: 11px; color: #aaa; }
+        .ep-count { font-size: 13px; font-weight: bold; }
+        .ep-btn { background-color: #2b2c3a; color: white; border: none; width: 22px; height: 22px; border-radius: 3px; cursor: pointer; font-weight: bold; }
+        .progress-bar-track { background-color: #2b2c3a; height: 4px; border-radius: 2px; width: 100%; overflow: hidden; }
+        .progress-fill { background: #ff3e3e; height: 100%; width: 0%; transition: width 0.3s; }
+        .delete-btn { background: none; border: none; color: #ff5252; cursor: pointer; font-size: 11px; align-self: flex-end; opacity: 0.5; }
+        .delete-btn:hover { opacity: 1; text-decoration: underline; }
+        .empty-text { color: #666; text-align: center; grid-column: 1/-1; padding: 40px 0; font-size: 14px; }
+        .loading-msg { color: #ff3e3e; font-weight: bold; text-align: center; grid-column: 1/-1; padding: 30px; }
+
+        .airing-schedule-badge {
+            background-color: rgba(255, 62, 62, 0.1);
+            border: 1px solid rgba(255, 62, 62, 0.3);
+            color: #ff3e3e;
+            font-size: 11px;
+            font-weight: bold;
+            padding: 4px 8px;
+            border-radius: 4px;
+            margin-top: 6px;
+            display: inline-block;
+        }
+
+        /* Day Selection Tabs for Calendar View */
+        .day-tabs { display: flex; justify-content: space-between; background-color: #1a1b23; padding: 10px; border-radius: 8px; border: 1px solid #2b2c3a; margin-bottom: 25px; overflow-x: auto; gap: 5px; }
+        .day-btn { flex: 1; background: none; border: none; color: #888; padding: 10px; font-size: 14px; font-weight: bold; border-radius: 4px; cursor: pointer; transition: 0.2s; text-align: center; min-width: 90px; }
+        .day-btn.active, .day-btn:hover { background-color: #ff3e3e; color: #fff; }
+    </style>
+</head>
+<body>
+
+    <header class="app-header">
+        <div class="brand"><h1>Otaku<span>Stream</span></h1></div>
+        <nav class="main-nav">
+            <button class="nav-link active" id="nav-home" onclick="switchView('home')">Home Catalog</button>
+            <button class="nav-link" id="nav-calendar" onclick="switchView('calendar')">Release Calendar</button>
+            <button class="nav-link" id="nav-tracker" onclick="switchView('tracker')">My Tracker</button>
+        </nav>
+    </header>
+
+    <div class="container">
+        
+        <div class="dashboard-box">
+            <div class="input-container">
+                <input type="text" id="addTitle" placeholder="Search any anime to track instantly... (e.g., Solo Leveling)" oninput="searchAnimeLive(this)" autocomplete="off">
+                <div class="suggestions-panel" id="suggestionsPanel"></div>
+            </div>
+        </div>
+
+        <section id="view-home" class="view-section active">
+            <h2>Discover Catalogue</h2>
+            <div class="catalog-tabs">
+                <button class="cat-btn active" id="cat-airing" onclick="loadCatalog('airing')">Currently Airing</button>
+                <button class="cat-btn" id="cat-trending" onclick="loadCatalog('bypopularity')">Trending Highlights</button>
+                <button class="cat-btn" id="cat-upcoming" onclick="loadCatalog('upcoming')">Upcoming Seasons</button>
+                <button class="cat-btn" id="cat-favorite" onclick="loadCatalog('favorite')">Top All-Time</button>
+            </div>
+            <div class="catalog-grid" id="catalogDisplay"></div>
+        </section>
+
+        <section id="view-calendar" class="view-section">
+            <h2>Weekly Broadcast Schedule (JST)</h2>
+            <div class="day-tabs">
+                <button class="day-btn" id="day-monday" onclick="loadSchedule('monday')">Monday</button>
+                <button class="day-btn" id="day-tuesday" onclick="loadSchedule('tuesday')">Tuesday</button>
+                <button class="day-btn" id="day-wednesday" onclick="loadSchedule('wednesday')">Wednesday</button>
+                <button class="day-btn" id="day-thursday" onclick="loadSchedule('thursday')">Thursday</button>
+                <button class="day-btn" id="day-friday" onclick="loadSchedule('friday')">Friday</button>
+                <button class="day-btn" id="day-saturday" onclick="loadSchedule('saturday')">Saturday</button>
+                <button class="day-btn" id="day-sunday" onclick="loadSchedule('sunday')">Sunday</button>
+            </div>
+            <div class="catalog-grid" id="calendarDisplay"></div>
+        </section>
+
+        <section id="view-tracker" class="view-section">
+            <h2>My Tracked Watchlist</h2>
+            
+            <div style="background-color: #1a1b23; padding: 15px; border-radius: 6px; border: 1px solid #2b2c3a; margin-bottom: 15px; display: flex; align-items: center; gap: 10px;">
+                <label for="userSortSelect" style="font-size: 13px; color: #aaa; font-weight: bold;">Sort List By:</label>
+                <select id="userSortSelect" onchange="changeSortState(this.value)" style="background-color: #111217; color: white; border: 1px solid #333; padding: 6px 12px; border-radius: 4px; font-size: 13px; outline: none; cursor: pointer;">
+                    <option value="default">Default (Added Date)</option>
+                    <option value="title">Title (A-Z)</option>
+                    <option value="rating">Highest Rated</option>
+                    <option value="progress">Most Progress</option>
+                </select>
+            </div>
+
+            <div class="tabs">
+                <button class="tab-btn active" id="tab-all" onclick="setFilter('all')">All Items</button>
+                <button class="tab-btn" id="tab-Watching" onclick="setFilter('Watching')">Watching</button>
+                <button class="tab-btn" id="tab-PlanToWatch" onclick="setFilter('Plan to Watch')">Plan to Watch</button>
+                <button class="tab-btn" id="tab-Paused" onclick="setFilter('Paused')">Paused</button>
+                <button class="tab-btn" id="tab-Dropped" onclick="setFilter('Dropped')">Dropped</button>
+                <button class="tab-btn" id="tab-Completed" onclick="setFilter('Completed')">Completed</button>
+            </div>
+            <div class="anime-grid" id="gridDisplay"></div>
+        </section>
+
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
