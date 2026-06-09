@@ -1,87 +1,148 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="default">
 <head>
     <meta charset="UTF-8">
     <title>OtakuStream Premium Tracker & Hub</title>
     <style>
-        /* Base Setup */
-        * { margin: 0; padding: 0; box-sizing: border-box; font-family: sans-serif; }
-        body { background-color: #111217; color: #ffffff; padding-bottom: 60px; }
+        /* Theme Variables Configuration Matrix */
+        :root[data-theme="default"] {
+            --bg-main: #111217;
+            --bg-card: #1a1b23;
+            --border-color: #2b2c3a;
+            --text-main: #ffffff;
+            --text-muted: #888888;
+            --accent-color: #ff3e3e;
+            --accent-hover: #e03232;
+        }
+        :root[data-theme="oled"] {
+            --bg-main: #000000;
+            --bg-card: #0b0c10;
+            --border-color: #1f2833;
+            --text-main: #ffffff;
+            --text-muted: #c5c6c7;
+            --accent-color: #66fcf1;
+            --accent-hover: #45f3e5;
+        }
+        :root[data-theme="cyberpunk"] {
+            --bg-main: #120136;
+            --bg-card: #03001e;
+            --border-color: #f35588;
+            --text-main: #00ffcc;
+            --text-muted: #af40ff;
+            --accent-color: #fffb1f;
+            --accent-hover: #e6e210;
+        }
+        :root[data-theme="slate"] {
+            --bg-main: #272935;
+            --bg-card: #313444;
+            --border-color: #44495e;
+            --text-main: #f8f8f2;
+            --text-muted: #959cb4;
+            --accent-color: #ff79c6;
+            --accent-hover: #f162b4;
+        }
+
+        /* Base Structural Setup */
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: var(--bg-main); color: var(--text-main); padding-bottom: 60px; transition: background 0.3s, color 0.3s; }
         
-        /* Top Navigation Bar */
-        .app-header { background-color: #1a1b23; border-bottom: 1px solid #2b2c3a; padding: 15px 40px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 2000; }
-        .brand h1 { font-size: 24px; }
-        .brand h1 span { color: #ff3e3e; }
-        .main-nav { display: flex; gap: 20px; }
-        .nav-link { background: none; border: none; color: #888; font-size: 15px; font-weight: bold; cursor: pointer; padding: 8px 16px; border-radius: 4px; transition: 0.2s; }
-        .nav-link.active, .nav-link:hover { color: #fff; background-color: #ff3e3e; }
+        /* Top Navigation Header */
+        .app-header { background-color: var(--bg-card); border-bottom: 1px solid var(--border-color); padding: 15px 40px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 2000; }
+        .brand h1 { font-size: 24px; color: var(--text-main); }
+        .brand h1 span { color: var(--accent-color); }
+        .header-controls { display: flex; align-items: center; gap: 20px; }
+        .main-nav { display: flex; gap: 15px; }
+        .nav-link { background: none; border: none; color: var(--text-muted); font-size: 14px; font-weight: bold; cursor: pointer; padding: 8px 16px; border-radius: 4px; transition: 0.2s; }
+        .nav-link.active, .nav-link:hover { color: var(--bg-main); background-color: var(--accent-color); }
+
+        /* Theme Dropdown Select */
+        .theme-select { background-color: var(--bg-main); color: var(--text-main); border: 1px solid var(--border-color); padding: 6px 10px; border-radius: 4px; font-size: 13px; outline: none; cursor: pointer; font-weight: bold; }
 
         .container { padding: 40px; max-width: 1400px; margin: 0 auto; }
-        h2 { font-size: 20px; margin: 25px 0 15px 0; padding-left: 10px; border-left: 4px solid #ff3e3e; }
+        h2 { font-size: 20px; margin: 25px 0 15px 0; padding-left: 10px; border-left: 4px solid var(--accent-color); color: var(--text-main); }
         
-        /* App View Management States */
+        /* View Sections Window States */
         .view-section { display: none; }
         .view-section.active { display: block; }
 
-        /* Search Dashboard Panel */
-        .dashboard-box { background-color: #1a1b23; padding: 20px; border-radius: 8px; border: 1px solid #2b2c3a; margin-bottom: 25px; display: flex; gap: 15px; align-items: center; position: relative; z-index: 3000; }
+        /* Search Dashboard Console */
+        .dashboard-box { background-color: var(--bg-card); padding: 20px; border-radius: 8px; border: 1px solid var(--border-color); margin-bottom: 25px; display: flex; gap: 15px; align-items: center; position: relative; z-index: 3000; }
         .input-container { position: relative; flex: 2; }
-        .dashboard-box input { background-color: #111217; border: 1px solid #333; color: white; padding: 12px; border-radius: 5px; font-size: 14px; outline: none; width: 100%; }
-        .dashboard-box input:focus { border-color: #ff3e3e; }
+        .dashboard-box input { background-color: var(--bg-main); border: 1px solid var(--border-color); color: var(--text-main); padding: 12px; border-radius: 5px; font-size: 14px; outline: none; width: 100%; }
+        .dashboard-box input:focus { border-color: var(--accent-color); }
 
-        /* FIX: Adjusted overflow layers to prevent dropdown options from clipping */
-        .suggestions-panel { position: absolute; top: 100%; left: 0; right: 0; background-color: #1a1b23; border: 1px solid #333; border-radius: 5px; max-height: 480px; overflow-y: visible; z-index: 4000; margin-top: 5px; display: none; box-shadow: 0px 8px 24px rgba(0,0,0,0.6); }
-        .suggestion-item { padding: 12px 15px; cursor: default; font-size: 14px; border-bottom: 1px solid #222; display: flex; align-items: center; justify-content: space-between; gap: 12px; position: relative; overflow: visible; }
-        .suggestion-item:hover { background-color: #22232d; }
-        .suggestion-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+        /* Live Suggestions Autocomplete Flyout */
+        .suggestions-panel { position: absolute; top: 100%; left: 0; right: 0; background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: 5px; max-height: 480px; overflow-y: visible; z-index: 4000; margin-top: 5px; display: none; box-shadow: 0px 8px 24px rgba(0,0,0,0.6); }
+        .suggestion-item { padding: 12px 15px; cursor: default; font-size: 14px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; gap: 12px; position: relative; overflow: visible; }
+        .suggestion-item:hover { background-color: var(--bg-main); }
+        .suggestion-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; cursor: pointer; }
         .suggestion-item img { width: 40px; height: 55px; object-fit: cover; border-radius: 3px; flex-shrink: 0; }
         .suggestion-details { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-        .suggestion-title { font-weight: bold; font-size: 14px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .suggestion-meta { font-size: 11px; color: #aaa; }
+        .suggestion-title { font-weight: bold; font-size: 14px; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .suggestion-meta { font-size: 11px; color: var(--text-muted); }
 
-        /* Catalog Feed Filters & Grids */
-        .catalog-tabs { display: flex; gap: 10px; margin-bottom: 20px; }
-        .cat-btn { background-color: #1a1b23; border: 1px solid #2b2c3a; color: #aaa; padding: 8px 16px; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: bold; }
-        .cat-btn.active, .cat-btn:hover { background-color: #ff3e3e; border-color: #ff3e3e; color: #fff; }
+        /* Real-Time Watching Statistics Panel */
+        .stats-dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px; }
+        .stats-dashboard .stat-box { background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 15px; text-align: center; }
+        .stat-val { font-size: 22px; font-weight: bold; color: var(--accent-color); margin-top: 5px; }
+        .stat-lbl { font-size: 12px; color: var(--text-muted); font-weight: bold; text-transform: uppercase; }
+
+        /* Data Sync Operations Row */
+        .backup-controls { display: flex; gap: 10px; margin-bottom: 25px; background-color: var(--bg-card); padding: 15px; border-radius: 8px; border: 1px solid var(--border-color); }
+        .backup-btn { background-color: var(--bg-main); color: var(--text-main); border: 1px solid var(--border-color); padding: 8px 16px; border-radius: 4px; font-size: 13px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .backup-btn:hover { background-color: var(--accent-color); color: var(--bg-main); border-color: var(--accent-color); }
+
+        /* Catalog Layout Tabs & Submenus */
+        .catalog-tabs { display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; }
+        .cat-btn { background-color: var(--bg-card); border: 1px solid var(--border-color); color: var(--text-muted); padding: 8px 16px; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: bold; transition: 0.2s; }
+        .cat-btn.active, .cat-btn:hover { background-color: var(--accent-color); border-color: var(--accent-color); color: var(--bg-main); }
         
-        /* Public Catalogue Grid Cards */
+        /* Genre Tag Container */
+        .genre-bar { display: flex; gap: 8px; overflow-x: auto; padding: 5px 0 15px 0; margin-bottom: 20px; border-bottom: 1px solid var(--border-color); }
+        .genre-tag { background-color: var(--bg-card); color: var(--text-muted); border: 1px solid var(--border-color); padding: 5px 12px; border-radius: 15px; font-size: 12px; font-weight: bold; cursor: pointer; white-space: nowrap; transition: 0.2s; }
+        .genre-tag.active, .genre-tag:hover { background-color: var(--accent-color); color: var(--bg-main); border-color: var(--accent-color); }
+
+        /* Discover Feed Grid Display Modules */
         .catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 20px; }
-        .catalog-card { background-color: #1a1b23; border-radius: 8px; border: 1px solid #2b2c3a; overflow: visible; position: relative; display: flex; flex-direction: column; transition: transform 0.2s; }
+        .catalog-card { background-color: var(--bg-card); border-radius: 8px; border: 1px solid var(--border-color); overflow: visible; position: relative; display: flex; flex-direction: column; transition: transform 0.2s; }
         .catalog-card:hover { transform: translateY(-4px); }
-        .catalog-card img { width: 100%; height: 240px; object-fit: cover; border-top-left-radius: 7px; border-top-right-radius: 7px; }
+        .catalog-card img { width: 100%; height: 240px; object-fit: cover; border-top-left-radius: 7px; border-top-right-radius: 7px; cursor: pointer; }
         .catalog-info { padding: 12px; flex-grow: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; position: relative; }
-        .catalog-title { font-size: 14px; font-weight: bold; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-        .catalog-meta { font-size: 11px; color: #ff3e3e; font-weight: bold; }
+        .catalog-title { font-size: 14px; font-weight: bold; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--text-main); cursor: pointer; }
+        .catalog-title:hover { color: var(--accent-color); }
+        .catalog-meta { font-size: 11px; color: var(--accent-color); font-weight: bold; }
 
-        /* Dropdown Menu Styles */
+        /* Dynamic Dropdown Trigger Fields */
         .dropdown-container { position: relative; width: 100%; }
-        .dropdown-trigger-btn { background-color: #2b2c3a; color: #fff; border: none; padding: 8px; border-radius: 4px; font-size: 11px; font-weight: bold; cursor: pointer; text-align: center; width: 100%; transition: 0.2s; display: flex; justify-content: center; align-items: center; gap: 4px; }
-        .dropdown-trigger-btn:hover { background-color: #ff3e3e; }
+        .dropdown-trigger-btn { background-color: var(--border-color); color: var(--text-main); border: none; padding: 8px; border-radius: 4px; font-size: 11px; font-weight: bold; cursor: pointer; text-align: center; width: 100%; transition: 0.2s; display: flex; justify-content: center; align-items: center; gap: 4px; }
+        .dropdown-trigger-btn:hover { background-color: var(--accent-color); color: var(--bg-main); }
         
-        /* FIX: Dropdowns now render below search suggestions dynamically to remain fully scannable */
-        .dropdown-menu-content { display: none; position: absolute; top: 100%; left: 0; width: 100%; background-color: #1a1b23; border: 1px solid #333; border-radius: 4px; box-shadow: 0px 4px 12px rgba(0,0,0,0.5); z-index: 5000; margin-top: 4px; }
+        .dropdown-menu-content { display: none; position: absolute; top: 100%; left: 0; width: 100%; background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: 4px; box-shadow: 0px 4px 12px rgba(0,0,0,0.5); z-index: 5000; margin-top: 4px; }
         .catalog-card .dropdown-menu-content { top: auto; bottom: 100%; margin-top: 0; margin-bottom: 4px; }
         
-        .dropdown-menu-content button { width: 100%; background: none; border: none; color: #eee; padding: 8px 12px; text-align: left; font-size: 11px; cursor: pointer; font-weight: bold; }
-        .dropdown-menu-content button:hover { background-color: #2b2c3a; color: #fff; }
-        .dropdown-menu-content button.ptw-opt:hover { color: #b97eff; }
-        .dropdown-menu-content button.wtc-opt:hover { color: #3effa2; }
-        .dropdown-menu-content button.cmp-opt:hover { color: #3e92ff; }
+        .dropdown-menu-content button { width: 100%; background: none; border: none; color: var(--text-main); padding: 8px 12px; text-align: left; font-size: 11px; cursor: pointer; font-weight: bold; }
+        .dropdown-menu-content button:hover { background-color: var(--border-color); }
 
-        /* Watchlist Filter Navigation Tabs */
-        .tabs { display: flex; gap: 15px; margin-bottom: 25px; border-bottom: 1px solid #222; padding-bottom: 15px; }
-        .tab-btn { background: none; border: none; color: #888; font-size: 14px; cursor: pointer; padding: 5px 10px; }
-        .tab-btn.active, .tab-btn:hover { color: #ff3e3e; font-weight: bold; }
+        /* Launch Streaming Integration Shortcuts */
+        .stream-shortcuts { display: flex; gap: 5px; margin-top: 2px; }
+        .stream-link { flex: 1; text-align: center; background-color: var(--bg-main); border: 1px solid var(--border-color); color: var(--text-muted); font-size: 10px; font-weight: bold; text-decoration: none; padding: 4px 2px; border-radius: 3px; transition: 0.2s; }
+        .stream-link:hover { border-color: var(--accent-color); color: var(--accent-color); }
 
-        /* Watchlist Grid Display */
+        /* Watchlist Sorting & Filters */
+        .tabs { display: flex; gap: 15px; margin-bottom: 25px; border-bottom: 1px solid var(--border-color); padding-bottom: 15px; }
+        .tab-btn { background: none; border: none; color: var(--text-muted); font-size: 14px; cursor: pointer; padding: 5px 10px; font-weight: bold; }
+        .tab-btn.active, .tab-btn:hover { color: var(--accent-color); }
+
+        /* Personal Tracker Cards Matrix */
         .anime-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; }
-        .anime-card { background-color: #1a1b23; border-radius: 8px; padding: 15px; border: 1px solid #2b2c3a; display: flex; gap: 15px; align-items: center; }
-        .anime-card .card-thumb { width: 70px; height: 100px; object-fit: cover; border-radius: 4px; }
-        .card-details { flex-grow: 1; display: flex; flex-direction: column; justify-content: space-between; height: 100px; }
+        .anime-card { background-color: var(--bg-card); border-radius: 8px; padding: 15px; border: 1px solid var(--border-color); display: flex; gap: 15px; align-items: center; }
+        .anime-card .card-thumb { width: 70px; height: 100px; object-fit: cover; border-radius: 4px; cursor: pointer; }
+        .card-details { flex-grow: 1; display: flex; flex-direction: column; justify-content: space-between; height: auto; }
         .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 5px; }
-        .anime-title { font-size: 15px; font-weight: bold; }
+        .anime-title { font-size: 15px; font-weight: bold; color: var(--text-main); cursor: pointer; }
+        .anime-title:hover { color: var(--accent-color); }
         
-        /* Badges & Counter Systems */
+        /* Filter Badges */
         .status-badge { font-size: 10px; padding: 4px 8px; border-radius: 4px; font-weight: bold; border: none; cursor: pointer; text-transform: capitalize; }
         .status-badge.watching { background-color: rgba(62, 255, 162, 0.15); color: #3effa2; }
         .status-badge.completed { background-color: rgba(62, 146, 255, 0.15); color: #3e92ff; }
@@ -89,49 +150,68 @@
         .status-badge.dropped { background-color: rgba(255, 82, 82, 0.15); color: #ff5252; }
         .status-badge.plan-to-watch { background-color: rgba(170, 100, 255, 0.15); color: #b97eff; }
         
-        .episode-module { background-color: #111217; padding: 8px 12px; border-radius: 6px; margin-top: 5px; }
+        .episode-module { background-color: var(--bg-main); padding: 8px 12px; border-radius: 6px; margin-top: 5px; border: 1px solid var(--border-color); }
         .counter-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-        .ep-label { font-size: 11px; color: #aaa; }
-        .ep-count { font-size: 13px; font-weight: bold; }
-        .ep-btn { background-color: #2b2c3a; color: white; border: none; width: 22px; height: 22px; border-radius: 3px; cursor: pointer; font-weight: bold; }
-        .progress-bar-track { background-color: #2b2c3a; height: 4px; border-radius: 2px; width: 100%; overflow: hidden; }
-        .progress-fill { background: #ff3e3e; height: 100%; width: 0%; transition: width 0.3s; }
-        .delete-btn { background: none; border: none; color: #ff5252; cursor: pointer; font-size: 11px; align-self: flex-end; opacity: 0.5; }
+        .ep-label { font-size: 11px; color: var(--text-muted); }
+        .ep-count { font-size: 13px; font-weight: bold; color: var(--text-main); }
+        .ep-btn { background-color: var(--border-color); color: var(--text-main); border: none; width: 22px; height: 22px; border-radius: 3px; cursor: pointer; font-weight: bold; }
+        .progress-bar-track { background-color: var(--border-color); height: 4px; border-radius: 2px; width: 100%; overflow: hidden; }
+        .progress-fill { background: var(--accent-color); height: 100%; width: 0%; transition: width 0.3s; }
+        .delete-btn { background: none; border: none; color: #ff5252; cursor: pointer; font-size: 11px; align-self: flex-end; opacity: 0.6; }
         .delete-btn:hover { opacity: 1; text-decoration: underline; }
-        .empty-text { color: #666; text-align: center; grid-column: 1/-1; padding: 40px 0; font-size: 14px; }
-        .loading-msg { color: #ff3e3e; font-weight: bold; text-align: center; grid-column: 1/-1; padding: 30px; }
+        .empty-text { color: var(--text-muted); text-align: center; grid-column: 1/-1; padding: 40px 0; font-size: 14px; }
+        .loading-msg { color: var(--accent-color); font-weight: bold; text-align: center; grid-column: 1/-1; padding: 30px; }
 
-        .airing-schedule-badge {
-            background-color: rgba(255, 62, 62, 0.1);
-            border: 1px solid rgba(255, 62, 62, 0.3);
-            color: #ff3e3e;
-            font-size: 11px;
-            font-weight: bold;
-            padding: 4px 8px;
-            border-radius: 4px;
-            margin-top: 6px;
-            display: inline-block;
-        }
+        .airing-schedule-badge { background-color: rgba(255, 62, 62, 0.1); border: 1px solid var(--border-color); color: var(--accent-color); font-size: 11px; font-weight: bold; padding: 4px 8px; border-radius: 4px; margin-top: 6px; display: inline-block; }
+        .day-tabs { display: flex; justify-content: space-between; background-color: var(--bg-card); padding: 10px; border-radius: 8px; border: 1px solid var(--border-color); margin-bottom: 25px; overflow-x: auto; gap: 5px; }
+        .day-btn { flex: 1; background: none; border: none; color: var(--text-muted); padding: 10px; font-size: 14px; font-weight: bold; border-radius: 4px; cursor: pointer; transition: 0.2s; text-align: center; min-width: 90px; }
+        .day-btn.active, .day-btn:hover { background-color: var(--accent-color); color: var(--bg-main); }
 
-        /* Day Selection Tabs for Calendar View */
-        .day-tabs { display: flex; justify-content: space-between; background-color: #1a1b23; padding: 10px; border-radius: 8px; border: 1px solid #2b2c3a; margin-bottom: 25px; overflow-x: auto; gap: 5px; }
-        .day-btn { flex: 1; background: none; border: none; color: #888; padding: 10px; font-size: 14px; font-weight: bold; border-radius: 4px; cursor: pointer; transition: 0.2s; text-align: center; min-width: 90px; }
-        .day-btn.active, .day-btn:hover { background-color: #ff3e3e; color: #fff; }
+        /* ==========================================
+           MODAL COMPONENT STYLES OVERRIDE
+           ========================================== */
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-color: rgba(0, 0, 0, 0.85); display: flex; justify-content: center; align-items: center; z-index: 9999; opacity: 0; pointer-events: none; transition: opacity 0.3s ease; padding: 20px; }
+        .modal-overlay.active { opacity: 1; pointer-events: auto; }
+        .modal-window { background-color: var(--bg-card); border: 1px solid var(--border-color); width: 100%; max-width: 750px; max-height: 85vh; border-radius: 12px; overflow-y: auto; position: relative; box-shadow: 0 10px 30px rgba(0,0,0,0.7); animation: modalSlide 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+        @keyframes modalSlide { from { transform: translateY(20px); } to { transform: translateY(0); } }
+        .modal-close-btn { position: absolute; top: 15px; right: 20px; background: none; border: none; color: var(--text-muted); font-size: 28px; cursor: pointer; transition: color 0.2s; z-index: 10; }
+        .modal-close-btn:hover { color: var(--accent-color); }
+        .modal-body { padding: 30px; display: flex; gap: 25px; flex-wrap: wrap; }
+        .modal-poster-side { flex: 1; min-width: 200px; max-width: 240px; display: flex; flex-direction: column; gap: 15px; }
+        .modal-poster-side img { width: 100%; border-radius: 8px; border: 1px solid var(--border-color); object-fit: cover; }
+        .modal-content-side { flex: 2; min-width: 300px; display: flex; flex-direction: column; gap: 15px; }
+        .modal-anime-title { font-size: 22px; font-weight: bold; color: var(--text-main); line-height: 1.3; }
+        .modal-anime-meta-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 5px; }
+        .modal-badge { font-size: 11px; padding: 4px 10px; border-radius: 4px; font-weight: bold; background-color: var(--bg-main); border: 1px solid var(--border-color); color: var(--text-muted); }
+        .modal-badge.score { border-color: var(--accent-color); color: var(--accent-color); }
+        .modal-synopsis { font-size: 13px; color: var(--text-muted); line-height: 1.6; margin-top: 10px; background: var(--bg-main); padding: 15px; border-radius: 6px; border: 1px solid var(--border-color); max-height: 200px; overflow-y: auto; }
+        .modal-info-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 15px; font-size: 12px; margin-top: 5px; }
+        .modal-info-item span { color: var(--text-muted); font-weight: bold; }
     </style>
 </head>
 <body>
 
     <header class="app-header">
         <div class="brand"><h1>Otaku<span>Stream</span></h1></div>
-        <nav class="main-nav">
-            <button class="nav-link active" id="nav-home" onclick="switchView('home')">Home Catalog</button>
-            <button class="nav-link" id="nav-calendar" onclick="switchView('calendar')">Release Calendar</button>
-            <button class="nav-link" id="nav-tracker" onclick="switchView('tracker')">My Tracker</button>
-        </nav>
+        <div class="header-controls">
+            <!-- Theme Selection Configuration Dropdown -->
+            <select id="themeDropdown" class="theme-select" onchange="changeUiTheme(this.value)">
+                <option value="default">Default Dark</option>
+                <option value="oled">OLED Pitch Black</option>
+                <option value="cyberpunk">Cyberpunk Neon</option>
+                <option value="slate">Dracula Slate</option>
+            </select>
+            <nav class="main-nav">
+                <button class="nav-link active" id="nav-home" onclick="switchView('home')">Home Catalog</button>
+                <button class="nav-link" id="nav-calendar" onclick="switchView('calendar')">Release Calendar</button>
+                <button class="nav-link" id="nav-tracker" onclick="switchView('tracker')">My Tracker</button>
+            </nav>
+        </div>
     </header>
 
     <div class="container">
         
+        <!-- Live Global Query Bar -->
         <div class="dashboard-box">
             <div class="input-container">
                 <input type="text" id="addTitle" placeholder="Search any anime to track instantly... (e.g., Solo Leveling)" oninput="searchAnimeLive(this)" autocomplete="off">
@@ -139,6 +219,7 @@
             </div>
         </div>
 
+        <!-- Section 1: Home Discovery Feed -->
         <section id="view-home" class="view-section active">
             <h2>Discover Catalogue</h2>
             <div class="catalog-tabs">
@@ -147,9 +228,23 @@
                 <button class="cat-btn" id="cat-upcoming" onclick="loadCatalog('upcoming')">Upcoming Seasons</button>
                 <button class="cat-btn" id="cat-favorite" onclick="loadCatalog('favorite')">Top All-Time</button>
             </div>
+            
+            <!-- Genre Filtering Row -->
+            <div class="genre-bar" id="genreFilterBar">
+                <button class="genre-tag active" onclick="selectGenre('', this)">All Genres</button>
+                <button class="genre-tag" onclick="selectGenre('1', this)">Action</button>
+                <button class="genre-tag" onclick="selectGenre('2', this)">Adventure</button>
+                <button class="genre-tag" onclick="selectGenre('4', this)">Comedy</button>
+                <button class="genre-tag" onclick="selectGenre('8', this)">Drama</button>
+                <button class="genre-tag" onclick="selectGenre('10', this)">Fantasy</button>
+                <button class="genre-tag" onclick="selectGenre('24', this)">Sci-Fi</button>
+                <button class="genre-tag" onclick="selectGenre('37', this)">Supernatural</button>
+            </div>
+
             <div class="catalog-grid" id="catalogDisplay"></div>
         </section>
 
+        <!-- Section 2: JST Schedule Release Grid -->
         <section id="view-calendar" class="view-section">
             <h2>Weekly Broadcast Schedule (JST)</h2>
             <div class="day-tabs">
@@ -164,12 +259,30 @@
             <div class="catalog-grid" id="calendarDisplay"></div>
         </section>
 
+        <!-- Section 3: User Personalized Tracker View -->
         <section id="view-tracker" class="view-section">
-            <h2>My Tracked Watchlist</h2>
             
-            <div style="background-color: #1a1b23; padding: 15px; border-radius: 6px; border: 1px solid #2b2c3a; margin-bottom: 15px; display: flex; align-items: center; gap: 10px;">
-                <label for="userSortSelect" style="font-size: 13px; color: #aaa; font-weight: bold;">Sort List By:</label>
-                <select id="userSortSelect" onchange="changeSortState(this.value)" style="background-color: #111217; color: white; border: 1px solid #333; padding: 6px 12px; border-radius: 4px; font-size: 13px; outline: none; cursor: pointer;">
+            <!-- Statistical Insight Analytics Board -->
+            <h2>Watchlist Analytics</h2>
+            <div class="stats-dashboard" id="analyticsDashboard">
+                <div class="stat-box"><div class="stat-lbl">Total Tracked</div><div class="stat-val" id="stat-total">0</div></div>
+                <div class="stat-box"><div class="stat-lbl">Time Spent Viewing</div><div class="stat-val" id="stat-time">0d 0h</div></div>
+                <div class="stat-box"><div class="stat-lbl">Mean Rating</div><div class="stat-val" id="stat-mean">0.0</div></div>
+                <div class="stat-box"><div class="stat-lbl">Completed Shows</div><div class="stat-val" id="stat-completed">0</div></div>
+            </div>
+
+            <!-- Data Backup Integration Controls -->
+            <h2>Data Sync Options</h2>
+            <div class="backup-controls">
+                <button class="backup-btn" onclick="exportWatchlistJson()">📤 Export Backup (.json)</button>
+                <button class="backup-btn" onclick="document.getElementById('importFilePicker').click()">📥 Import Watchlist</button>
+                <input type="file" id="importFilePicker" style="display: none;" accept=".json" onchange="importWatchlistJson(this)">
+            </div>
+
+            <h2>My Tracked Watchlist</h2>
+            <div style="background-color: var(--bg-card); padding: 15px; border-radius: 6px; border: 1px solid var(--border-color); margin-bottom: 15px; display: flex; align-items: center; gap: 10px;">
+                <label for="userSortSelect" style="font-size: 13px; color: var(--text-muted); font-weight: bold;">Sort List By:</label>
+                <select id="userSortSelect" onchange="changeSortState(this.value)" style="background-color: var(--bg-main); color: var(--text-main); border: 1px solid var(--border-color); padding: 6px 12px; border-radius: 4px; font-size: 13px; outline: none; cursor: pointer;">
                     <option value="default">Default (Added Date)</option>
                     <option value="title">Title (A-Z)</option>
                     <option value="rating">Highest Rated</option>
@@ -188,6 +301,24 @@
             <div class="anime-grid" id="gridDisplay"></div>
         </section>
 
+<!-- Section 4: Detailed Anime Information Hub -->
+<section id="view-details" class="view-section">
+    <button class="backup-btn" onclick="goBackToPreviousView()" style="margin-bottom: 20px;">⬅️ Back</button>
+    <div id="detailsDisplayContent">
+        <!-- Script will dynamically push detailed synopses, scores, genres, studio info, etc. here -->
+    </div>
+</section>
+
+    </div>
+
+    <!-- Dynamic Hub Information Modal View overlay -->
+    <div class="modal-overlay" id="animeInfoModal" onclick="closeAnimeInfoModal()">
+        <div class="modal-window" onclick="event.stopPropagation()">
+            <button class="modal-close-btn" onclick="closeAnimeInfoModal()">&times;</button>
+            <div id="modalWrapperContent">
+                <!-- Javascript will load structure contents asynchronously here -->
+            </div>
+        </div>
     </div>
 
     <script src="script.js"></script>
