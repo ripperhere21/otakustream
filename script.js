@@ -2,16 +2,81 @@ let db = JSON.parse(localStorage.getItem("otakuJikanPremiumDB")) || [];
 let filterState = "all";
 let sortState = "default";
 let currentCatalogType = "airing"; 
+let currentGenreId = ""; // Track selected genre filter
 let searchTimeout;
 let currentCatalogPage = 1;
 let countdownIntervalInstance = null;
 let currentScheduleDay = "monday";
 
+// Cache for live search suggestion results to handle Enter key selections
+let activeSuggestionsCache = [];
+
+let previousView = "home"; // Remembers the previous view state for the back button
+
+// On page load, initialize the saved theme, restore view state, and recalculate analytics
+document.addEventListener("DOMContentLoaded", () => {
+    const savedTheme = localStorage.getItem("otakuTrackerTheme") || "default";
+    const dropdown = document.getElementById("themeDropdown");
+    if (dropdown) dropdown.value = savedTheme;
+    changeUiTheme(savedTheme);
+    
+    // FIX 1: Restore persistent tab synchronization state
+    const savedView = localStorage.getItem("otakuTrackerActiveView") || "home";
+    switchView(savedView);
+
+    // Setup Keyboard Listener for Enter Key Search Form Submission
+    const searchInput = document.getElementById("addTitle");
+    if (searchInput) {
+        searchInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                executeFirstSuggestionMatch();
+            }
+        });
+    }
+});
+
 function switchView(viewName) {
+    // 1. Save the previous view state safely
+    const currentActive = localStorage.getItem("otakuTrackerActiveView") || "home";
+    if (currentActive !== "view-details" && currentActive !== "details") {
+        previousView = currentActive;
+    }
+
+    // 2. Clear old active classes across your sections
     document.querySelectorAll(".view-section").forEach(sec => sec.classList.remove("active"));
     document.querySelectorAll(".nav-link").forEach(link => link.classList.remove("active"));
-    document.getElementById('view-' + viewName).classList.add("active");
-    document.getElementById('nav-' + viewName).classList.add("active");
+
+    // 3. Activate the chosen view section
+    const targetId = viewName.startsWith("view-") ? viewName : `view-${viewName}`;
+    const targetSection = document.getElementById(targetId);
+    
+    if (targetSection) {
+        targetSection.classList.add("active");
+        localStorage.setItem("otakuTrackerActiveView", targetId);
+    }
+
+    // 4. Highlight the top navbar links if matching a primary tab
+    const navId = viewName.replace("view-", "");
+    const targetNavLink = document.getElementById(`nav-${navId}`);
+    if (targetNavLink) {
+        targetNavLink.classList.add("active");
+    }
+
+    // 5. Fire content loaders based on the targeted view tab
+    const cleanViewName = targetId.replace("view-", "");
+    if (cleanViewName === 'home') { 
+        loadCatalog(currentCatalogType, false); 
+    } else if (cleanViewName === 'calendar') {
+        loadSchedule(currentScheduleDay);
+    } else if (cleanViewName === 'tracker') { 
+        renderDashboard(); 
+    }
+}
+
+    // FIX 1: Save state persistence matrix key
+    localStorage.setItem("otakuTrackerActiveView", viewName);
+
     if (viewName === 'home') { 
         loadCatalog(currentCatalogType, false); 
     } else if (viewName === 'calendar') {
@@ -19,6 +84,13 @@ function switchView(viewName) {
     } else { 
         renderDashboard(); 
     }
+
+/* ==========================================
+   FEATURE 1: UI Theme Customization Handler
+   ========================================== */
+function changeUiTheme(themeName) {
+    document.documentElement.setAttribute("data-theme", themeName);
+    localStorage.setItem("otakuTrackerTheme", themeName);
 }
 
 function toggleCardDropdown(event, idString) {
@@ -60,55 +132,98 @@ function searchAnimeLive(inputElement) {
     const panel = document.getElementById("suggestionsPanel");
     clearTimeout(searchTimeout);
     panel.innerHTML = "";
+    activeSuggestionsCache = [];
+
     if (query === "") { panel.style.display = "none"; return; }
 
     searchTimeout = setTimeout(() => {
-        // Querying for 10 entries to provide a rich list to display within the viewport
         const apiUrl = 'https://api.jikan.moe/v4/anime?q=' + encodeURIComponent(query) + '&limit=10';
         fetch(apiUrl)
             .then(res => res.json())
             .then(json => {
                 const animeArray = json.data || [];
-                if (animeArray.length > 0) {
-                    panel.style.display = "block";
-                    animeArray.forEach((anime, idx) => {
-                        const div = document.createElement("div");
-                        div.className = "suggestion-item";
-                        div.onclick = (e) => e.stopPropagation();
+                panel.style.display = "block";
 
-                        const totalEp = anime.episodes || 0;
-                        const imageUrl = anime.images.jpg.image_url;
-                        
-                        const isAiring = anime.airing ? true : false;
-                        const broadDay = anime.broadcast && anime.broadcast.day ? anime.broadcast.day : null;
-                        const broadTime = anime.broadcast && anime.broadcast.time ? anime.broadcast.time : null;
-                        const airedFromStr = anime.aired && anime.aired.from ? anime.aired.from : "";
-
-                        const uniqueId = `dropdown-search-${idx}-${anime.mal_id}`;
-                        const menuHtml = createDropdownMenuHtml(uniqueId, anime.title, totalEp, imageUrl, isAiring, broadDay, broadTime, airedFromStr);
-                        
-                        let metaDisplay = (totalEp > 0 ? totalEp + ' Ep' : 'Airing');
-                        if (!isAiring && airedFromStr) {
-                            metaDisplay = "Starts: " + formatDateString(airedFromStr);
-                        }
-
-                        div.innerHTML = `
-                            <div class="suggestion-left">
-                                <img src="${imageUrl}">
-                                <div class="suggestion-details">
-                                    <span class="suggestion-title">${anime.title}</span>
-                                    <span class="suggestion-meta">${metaDisplay}</span>
-                                </div>
-                            </div>
-                            <div style="width: 130px; flex-shrink: 0;">
-                                ${menuHtml}
-                            </div>
-                        `;
-                        panel.appendChild(div);
-                    });
+                // FIX 3: Display visual search feedback when empty array is returned
+                if (animeArray.length === 0) {
+                    panel.innerHTML = '<div class="empty-text" style="padding: 15px;">No matches found. Check your spelling!</div>';
+                    return;
                 }
-            }).catch(err => console.error(err));
+
+                activeSuggestionsCache = animeArray; // Cache data array structures
+
+                animeArray.forEach((anime, idx) => {
+                    const div = document.createElement("div");
+                    div.className = "suggestion-item";
+                    div.onclick = (e) => e.stopPropagation();
+
+                    const totalEp = anime.episodes || 0;
+                    const imageUrl = anime.images.jpg.image_url;
+                    
+                    const isAiring = anime.airing ? true : false;
+                    const broadDay = anime.broadcast && anime.broadcast.day ? anime.broadcast.day : null;
+                    const broadTime = anime.broadcast && anime.broadcast.time ? anime.broadcast.time : null;
+                    const airedFromStr = anime.aired && anime.aired.from ? anime.aired.from : "";
+
+                    const uniqueId = `dropdown-search-${idx}-${anime.mal_id}`;
+                    const menuHtml = createDropdownMenuHtml(uniqueId, anime.title, totalEp, imageUrl, isAiring, broadDay, broadTime, airedFromStr);
+
+                    let isFinished = anime.status === "Finished Airing";
+                    let statusText = isFinished ? "Completed" : "Airing";
+                    let totalDisplay = totalEp > 0 ? totalEp : "?";
+                    let airedCount = isFinished ? totalEp : getAiredEpisodesCount(airedFromStr, totalEp);
+
+                    let metaDisplay = `${statusText} (${airedCount}/${totalDisplay}) Ep`;
+
+                    if (!isAiring && airedFromStr && anime.status === "Not yet aired") {
+                        metaDisplay = "Starts: " + formatDateString(airedFromStr);
+                    }
+
+                    div.innerHTML = `
+                        <div class="suggestion-left" onclick="addAnimeWithStatus(null, '${anime.title.replace(/'/g, "\\'")}', ${totalEp}, '${imageUrl}', ${isAiring}, '${broadDay}', '${broadTime}', '${airedFromStr}', 'Watching')">
+                            <img src="${imageUrl}">
+                            <div class="suggestion-details">
+                                <span class="suggestion-title">${anime.title}</span>
+                                <span class="suggestion-meta">${metaDisplay}</span>
+                            </div>
+                        </div>
+                        <div style="width: 130px; flex-shrink: 0;">
+                            ${menuHtml}
+                        </div>
+                    `;
+                    panel.appendChild(div);
+                });
+            }).catch(err => {
+                console.error(err);
+                panel.style.display = "block";
+                panel.innerHTML = '<div class="empty-text" style="padding: 15px; color: var(--accent-color);">API busy. Try again shortly.</div>';
+            });
     }, 400);
+}
+
+// FIX 3: Keyboard action matching selection deployment engine routing 
+function executeFirstSuggestionMatch() {
+    if (activeSuggestionsCache && activeSuggestionsCache.length > 0) {
+        const topAnime = activeSuggestionsCache[0];
+        const totalEp = topAnime.episodes || 0;
+        const imageUrl = topAnime.images.jpg.image_url;
+        const isAiring = topAnime.airing ? true : false;
+        const broadDay = topAnime.broadcast && topAnime.broadcast.day ? topAnime.broadcast.day : null;
+        const broadTime = topAnime.broadcast && topAnime.broadcast.time ? topAnime.broadcast.time : null;
+        const airedFromStr = topAnime.aired && topAnime.aired.from ? topAnime.aired.from : "";
+        
+        addAnimeWithStatus(null, topAnime.title, totalEp, imageUrl, isAiring, broadDay, broadTime, airedFromStr, 'Watching');
+    }
+}
+
+/* ==========================================
+   FEATURE 2: Genre Categorization Filtering
+   ========================================== */
+function selectGenre(genreId, buttonElement) {
+    document.querySelectorAll(".genre-tag").forEach(tag => tag.classList.remove("active"));
+    buttonElement.classList.add("active");
+    currentGenreId = genreId;
+    loadCatalog(currentCatalogType, false);
 }
 
 function loadCatalog(filterType, isAppend = false) {
@@ -124,14 +239,25 @@ function loadCatalog(filterType, isAppend = false) {
     const display = document.getElementById("catalogDisplay");
     if (!isAppend) display.innerHTML = '<div class="loading-msg">Loading Live Catalog...</div>';
 
-    // Requesting a larger slice from Jikan so we can safely filter out far-future years
-    let url = 'https://api.jikan.moe/v4/top/anime?limit=25&page=' + currentCatalogPage;
-    if (currentCatalogType === 'airing' || currentCatalogType === 'upcoming') { 
-        url += '&filter=' + currentCatalogType; 
-    } else if (currentCatalogType === 'bypopularity') { 
-        url += '&filter=bypopularity'; 
-    } else if (currentCatalogType === 'favorite') {
-        url += '&filter=favorite';
+    let url = '';
+    if (currentGenreId !== "") {
+        url = 'https://api.jikan.moe/v4/anime?limit=25&page=' + currentCatalogPage + '&genres=' + currentGenreId;
+        if (currentCatalogType === 'airing' || currentCatalogType === 'upcoming') { 
+            url += '&status=' + (currentCatalogType === 'airing' ? 'airing' : 'upcoming'); 
+        } else if (currentCatalogType === 'bypopularity') { 
+            url += '&order_by=popularity'; 
+        } else if (currentCatalogType === 'favorite') {
+            url += '&order_by=favorites&sort=desc';
+        }
+    } else {
+        url = 'https://api.jikan.moe/v4/top/anime?limit=25&page=' + currentCatalogPage;
+        if (currentCatalogType === 'airing' || currentCatalogType === 'upcoming') { 
+            url += '&filter=' + currentCatalogType; 
+        } else if (currentCatalogType === 'bypopularity') { 
+            url += '&filter=bypopularity'; 
+        } else if (currentCatalogType === 'favorite') {
+            url += '&filter=favorite';
+        }
     }
 
     fetch(url)
@@ -144,22 +270,20 @@ function loadCatalog(filterType, isAppend = false) {
 
             let list = json.data || [];
             
-            // FILTER: If looking at upcoming seasons, filter out entries scheduled beyond this year
             if (currentCatalogType === 'upcoming') {
-                const currentYear = new Date().getFullYear(); // Evaluates cleanly to 2026
+                const currentYear = new Date().getFullYear();
                 list = list.filter(anime => {
                     const releaseStr = anime.aired && anime.aired.from ? anime.aired.from : "";
-                    if (!releaseStr) return true; // Keep TBA entries if near horizon
+                    if (!releaseStr) return true; 
                     const releaseYear = new Date(releaseStr).getFullYear();
                     return !isNaN(releaseYear) && releaseYear <= currentYear;
                 });
             }
 
-            // Cap rendering to a standard layout grid size
             const visibleList = list.slice(0, 12);
 
             if (visibleList.length === 0) {
-                display.innerHTML = '<div class="empty-text">No immediate upcoming releases found for this cycle.</div>';
+                display.innerHTML = '<div class="empty-text">No matching entries found for this cycle.</div>';
                 return;
             }
 
@@ -177,18 +301,32 @@ function loadCatalog(filterType, isAppend = false) {
                 const uniqueId = `dropdown-home-${idx}-${anime.mal_id}`;
                 const menuHtml = createDropdownMenuHtml(uniqueId, anime.title, totalEp, imageUrl, isAiring, broadDay, broadTime, airedFromStr);
 
-                let catalogMetaBadge = (totalEp > 0 ? totalEp + ' Ep' : 'Airing');
+                let isFinished = anime.status === "Finished Airing";
+                let statusText = isFinished ? "Completed" : "Airing";
+                let totalDisplay = totalEp > 0 ? totalEp : "?";
+                let airedCount = isFinished ? totalEp : getAiredEpisodesCount(airedFromStr, totalEp);
+
+                let catalogMetaBadge = `${statusText} (${airedCount}/${totalDisplay}) Ep`;
+
+                let countdownHtml = "";
+                if (!isFinished && isAiring && broadDay && broadTime) {
+                    const trackingCd = getCountdownString(broadDay, broadTime, airedFromStr);
+                    countdownHtml = `<div class="airing-schedule-badge" data-day="${broadDay}" data-time="${broadTime}" data-premiered="${airedFromStr}" style="margin: 4px 0; font-size: 11px; color: #3effa2;">⏳ ${trackingCd}</div>`;
+                }
+
                 if (currentCatalogType === 'upcoming') {
                     catalogMetaBadge = "🗓️ " + formatDateString(airedFromStr);
+                    countdownHtml = "";
                 }
 
                 card.innerHTML = `
-                    <img src="${imageUrl}">
-                    <div class="catalog-info">
-                        <div class="catalog-title">${anime.title}</div>
-                        <div class="catalog-meta">${catalogMetaBadge}</div>
-                        ${menuHtml}
-                    </div>`;
+    <img src="${imageUrl}" onclick="openAnimeDetails(${anime.mal_id})" style="cursor: pointer;">
+    <div class="catalog-info">
+        <div class="catalog-title" onclick="openAnimeDetails(${anime.mal_id})" style="cursor: pointer; text-decoration: none;">${anime.title}</div>
+        ${countdownHtml}
+        <div class="catalog-meta">${catalogMetaBadge}</div>
+        ${menuHtml}
+    </div>`;
                 display.appendChild(card);
             });
 
@@ -203,6 +341,7 @@ function loadCatalog(filterType, isAppend = false) {
                 };
                 display.appendChild(loadBtn);
             }
+            startLiveUiTicking();
         }).catch(err => { display.innerHTML = '<div class="empty-text">Rate limit hit. Wait a few seconds and try again!</div>'; });
 }
 
@@ -242,17 +381,18 @@ function loadSchedule(day) {
                 const trackingCd = getCountdownString(broadDay, broadTime, airedFromStr);
 
                 card.innerHTML = `
-                    <img src="${imageUrl}">
-                    <div class="catalog-info">
-                        <div class="catalog-title">${anime.title}</div>
-                        <div class="catalog-meta" style="color: #3effa2;">Time: ${broadTime || 'N/A'} JST</div>
-                        <div class="airing-schedule-badge" data-day="${broadDay}" data-time="${broadTime}" data-premiered="${airedFromStr}" style="margin:0; font-size:10px;">⏳ ${trackingCd}</div>
-                        <div style="margin-top: 5px; width: 100%;">
-                            ${menuHtml}
-                        </div>
-                    </div>`;
+    <img src="${imageUrl}" onclick="openAnimeDetails(${anime.mal_id})" style="cursor: pointer;">
+    <div class="catalog-info">
+        <div class="catalog-title" onclick="openAnimeDetails(${anime.mal_id})" style="cursor: pointer;">${anime.title}</div>
+        <div class="catalog-meta" style="color: #3effa2;">Time: ${broadTime || 'N/A'} JST</div>
+        <div class="airing-schedule-badge" data-day="${broadDay}" data-time="${broadTime}" data-premiered="${airedFromStr}" style="margin:0; font-size:10px;">⏳ ${trackingCd}</div>
+        <div style="margin-top: 5px; width: 100%;">
+            ${menuHtml}
+        </div>
+    </div>`;
                 display.appendChild(card);
             });
+            // FIX 2: Explicit initialization loop call to anchor ticking triggers inside the template
             startLiveUiTicking();
         })
         .catch(err => { display.innerHTML = '<div class="empty-text">Jikan API busy. Wait a moment and click tab again!</div>'; });
@@ -261,18 +401,28 @@ function loadSchedule(day) {
 function addAnimeWithStatus(event, title, totalEp, imageUrl, isAiring, broadDay, broadTime, airedFromStr, targetStatus) {
     if (event) {
         event.stopPropagation();
-        document.querySelectorAll('.dropdown-menu-content').forEach(el => el.style.display = 'none');
     }
+    document.querySelectorAll('.dropdown-menu-content').forEach(el => el.style.display = 'none');
 
     if (db.some(a => a.title.toLowerCase() === title.toLowerCase())) { 
         alert("Already tracking this show!"); 
         return; 
     }
+
+    // SANITY CHECK: Override direct status bypass if ongoing anime is added as completed
+    let finalStatus = targetStatus;
+    if (finalStatus === "Completed" && isAiring) {
+        const totalAiredSoFar = getAiredEpisodesCount(airedFromStr, totalEp);
+        if (totalEp === 0 || totalAiredSoFar < totalEp) {
+            alert(`"${title}" hasn't finished broadcasting! Defaulting status to "Watching" instead.`);
+            finalStatus = "Watching";
+        }
+    }
     
     db.push({ 
         id: Date.now(), 
         title: title, 
-        status: targetStatus, 
+        status: finalStatus, // Use verified safety status
         currentEp: 0, 
         totalEp: totalEp, 
         image: imageUrl,
@@ -286,11 +436,21 @@ function addAnimeWithStatus(event, title, totalEp, imageUrl, isAiring, broadDay,
     
     localStorage.setItem("otakuJikanPremiumDB", JSON.stringify(db));
     
-    document.getElementById("addTitle").value = "";
+    const inp = document.getElementById("addTitle");
+    if (inp) inp.value = "";
     document.getElementById("suggestionsPanel").style.display = "none";
+    activeSuggestionsCache = [];
     
-    renderDashboard();
-    alert(`Added ${title} directly to your "${targetStatus}" list!`);
+    const currentView = localStorage.getItem("otakuTrackerActiveView") || "home";
+    if (currentView === 'tracker') {
+        renderDashboard();
+    } else if (currentView === 'home') {
+        loadCatalog(currentCatalogType, false);
+    } else if (currentView === 'calendar') {
+        loadSchedule(currentScheduleDay);
+    }
+    
+    alert(`Added ${title} directly to your "${finalStatus}" list!`);
 }
 
 function updateEpisode(id, change) {
@@ -298,9 +458,26 @@ function updateEpisode(id, change) {
         if (a.id === id) {
             let n = a.currentEp + change;
             if (n < 0) n = 0;
-            if (a.totalEp > 0 && n > a.totalEp) n = a.totalEp;
+
+            // Determine what the current real-world ceiling is
+            const isFinished = a.status === "Completed" || a.status === "Finished Airing";
+            const maxAllowedCurrently = (a.isAiring && !isFinished) 
+                ? getAiredEpisodesCount(a.premieredDate, a.totalEp) 
+                : (a.totalEp > 0 ? a.totalEp : Infinity);
+
+            // Clamp progress to what has actually been broadcasted so far
+            if (n > maxAllowedCurrently) {
+                // Optional: Alert the user they are trying to watch the future
+                alert(`Hold on! Episode ${n} hasn't aired yet. Currently available: ${maxAllowedCurrently}`);
+                return a; 
+            }
+
             a.currentEp = n;
-            if (a.totalEp > 0 && a.currentEp === a.totalEp) a.status = "Completed";
+
+            // Only mark as Completed if they hit the true final episode of a finished show
+            if (a.totalEp > 0 && a.currentEp === a.totalEp) {
+                a.status = "Completed";
+            }
         }
         return a;
     });
@@ -323,15 +500,29 @@ function jumpToEpisode(id) {
         return;
     }
     
-    if (anime.totalEp > 0 && newEp > anime.totalEp) {
-        newEp = anime.totalEp;
+    const isFinished = anime.status === "Completed" || anime.status === "Finished Airing";
+    const maxAllowedCurrently = (anime.isAiring && !isFinished) 
+        ? getAiredEpisodesCount(anime.premieredDate, anime.totalEp) 
+        : (anime.totalEp > 0 ? anime.totalEp : Infinity);
+    
+    if (newEp > maxAllowedCurrently) {
+        alert(`Hold on! Episode ${newEp} hasn't aired yet. Currently available: ${maxAllowedCurrently}`);
+        return;
     }
     
     db = db.map(a => {
         if (a.id === id) {
             a.currentEp = newEp;
+            
+            // Only flag as completed if it passes both constraints: hitting maximum ep AND show has fully finished broadcasting
             if (a.totalEp > 0 && a.currentEp === a.totalEp) {
-                a.status = "Completed";
+                const totalAiredSoFar = getAiredEpisodesCount(a.premieredDate, a.totalEp);
+                if (a.isAiring && totalAiredSoFar < a.totalEp) {
+                    // Safety protection rule if values align weirdly
+                    a.status = "Watching";
+                } else {
+                    a.status = "Completed";
+                }
             }
         }
         return a;
@@ -343,7 +534,26 @@ function jumpToEpisode(id) {
 
 function rotateStatus(id) {
     const states = ["Watching", "Plan to Watch", "Paused", "Dropped", "Completed"];
-    db = db.map(a => { if (a.id === id) { a.status = states[(states.indexOf(a.status) + 1) % 5]; } return a; });
+    db = db.map(a => { 
+        if (a.id === id) { 
+            let nextIndex = (states.indexOf(a.status) + 1) % 5;
+            let nextStatus = states[nextIndex];
+            
+            // Check if the show is still actively airing in the real world
+            const isFinishedAiring = a.status === "Completed" || a.status === "Finished Airing"; // standard API flag fallback
+            const totalAiredSoFar = getAiredEpisodesCount(a.premieredDate, a.totalEp);
+            const isStillAiringRealWorld = a.isAiring && (a.totalEp === 0 || totalAiredSoFar < a.totalEp);
+
+            // If it's still airing, skip "Completed" and jump straight back to "Watching"
+            if (nextStatus === "Completed" && isStillAiringRealWorld) {
+                alert(`"${a.title}" is currently still airing new episodes! You cannot mark it as Completed yet.`);
+                nextStatus = "Watching"; 
+            }
+            
+            a.status = nextStatus; 
+        } 
+        return a; 
+    });
     localStorage.setItem("otakuJikanPremiumDB", JSON.stringify(db));
     renderDashboard();
 }
@@ -373,11 +583,92 @@ function changeSortState(val) {
 function saveCardRating(id, val) {
     db = db.map(a => { if (a.id === id) { a.score = parseInt(val, 10); } return a; });
     localStorage.setItem("otakuJikanPremiumDB", JSON.stringify(db));
+    calculateWatchlistAnalytics(); 
 }
 
 function saveCardNotes(id, val) {
     db = db.map(a => { if (a.id === id) { a.notes = val; } return a; });
     localStorage.setItem("otakuJikanPremiumDB", JSON.stringify(db));
+}
+
+/* ==========================================
+   FEATURE 3: Statistical Insight Analytics
+   ========================================== */
+function calculateWatchlistAnalytics() {
+    const totalCount = db.length;
+    const completedCount = db.filter(a => a.status === "Completed").length;
+    
+    let totalMinutesTracked = 0;
+    let scoredShowsCount = 0;
+    let accumulatedScoreSum = 0;
+
+    db.forEach(a => {
+        totalMinutesTracked += (a.currentEp * 24);
+        if (a.score && a.score > 0) {
+            scoredShowsCount++;
+            accumulatedScoreSum += a.score;
+        }
+    });
+
+    const days = Math.floor(totalMinutesTracked / 1440);
+    const hours = Math.floor((totalMinutesTracked % 1440) / 60);
+    const meanScore = scoredShowsCount > 0 ? (accumulatedScoreSum / scoredShowsCount).toFixed(1) : "0.0";
+
+    const sTotal = document.getElementById("stat-total");
+    const sTime = document.getElementById("stat-time");
+    const sMean = document.getElementById("stat-mean");
+    const sCompleted = document.getElementById("stat-completed");
+
+    if (sTotal) sTotal.innerText = totalCount;
+    if (sTime) sTime.innerText = `${days}d ${hours}h`;
+    if (sMean) sMean.innerText = meanScore;
+    if (sCompleted) sCompleted.innerText = completedCount;
+}
+
+/* ==========================================
+   FEATURE 4: Watchlist Data Backup Options
+   ========================================== */
+function exportWatchlistJson() {
+    if (db.length === 0) {
+        alert("Your watchlist is currently empty. Nothing to export!");
+        return;
+    }
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(db, null, 2));
+    const downloadAnchor = document.createElement('a');
+    downloadAnchor.setAttribute("href", dataStr);
+    downloadAnchor.setAttribute("download", "otakustream_backup.json");
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    downloadAnchor.remove();
+}
+
+function importWatchlistJson(fileInput) {
+    const selectedFile = fileInput.files[0];
+    if (!selectedFile) return;
+
+    const fileReader = new FileReader();
+    fileReader.onload = function(event) {
+        try {
+            const parsedArray = JSON.parse(event.target.result);
+            if (Array.isArray(parsedArray)) {
+                if (confirm("Would you like to merge this import file with your existing tracker database? (Cancel to overwrite completely)")) {
+                    const filteredNewItems = parsedArray.filter(newItem => !db.some(existingItem => existingItem.title.toLowerCase() === newItem.title.toLowerCase()));
+                    db = db.concat(filteredNewItems);
+                } else {
+                    db = parsedArray;
+                }
+                localStorage.setItem("otakuJikanPremiumDB", JSON.stringify(db));
+                renderDashboard();
+                alert("Watchlist uploaded successfully!");
+            } else {
+                alert("Invalid format detected. Backup needs to be a standard structural tracking list array.");
+            }
+        } catch (error) {
+            alert("Error parsing file. Please make sure this file is a valid .json architecture backup configuration.");
+        }
+        fileInput.value = ""; 
+    };
+    fileReader.readAsText(selectedFile);
 }
 
 function getCountdownString(dayOfWeek, timeString, premieredDateStr = "") {
@@ -453,16 +744,24 @@ function startLiveUiTicking() {
 
 function renderDashboard() {
     const container = document.getElementById("gridDisplay");
+    if (!container) return;
     container.innerHTML = "";
     
+    calculateWatchlistAnalytics();
+
     let processedList = db.filter(a => filterState === "all" || a.status === filterState);
     
+    /* ==========================================
+       FEATURE 5: Active Sorting Algorithm Handler
+       ========================================== */
     if (sortState === "title") {
         processedList.sort((a, b) => a.title.localeCompare(b.title));
     } else if (sortState === "rating") {
         processedList.sort((a, b) => (b.score || 0) - (a.score || 0));
     } else if (sortState === "progress") {
         processedList.sort((a, b) => b.currentEp - a.currentEp);
+    } else if (sortState === "default") {
+        processedList.sort((a, b) => a.id - b.id);
     }
     
     if (processedList.length === 0) { container.innerHTML = '<div class="empty-text">No anime tracked here.</div>'; return; }
@@ -473,7 +772,21 @@ function renderDashboard() {
         card.style.alignItems = "flex-start"; 
         
         const displayTotal = a.totalEp > 0 ? a.totalEp : "?";
-        const pct = a.totalEp > 0 ? (a.currentEp / a.totalEp) * 100 : 0;
+        const isFinished = a.status === "Completed" || a.status === "Finished Airing";
+        const statusText = isFinished ? "Completed" : "Airing";
+        const airedCount = isFinished && a.totalEp > 0 ? a.totalEp : getAiredEpisodesCount(a.premieredDate, a.totalEp);
+
+        // FIX 4: Interactive continuous glowing progress styling logic override matrix
+        let pct = 0;
+        let progressStyleOverride = "";
+        
+        if (a.totalEp > 0) {
+            pct = (a.currentEp / a.totalEp) * 100;
+        } else if (a.currentEp > 0) {
+            pct = 100;
+            progressStyleOverride = "background: linear-gradient(90deg, #ff79c6 0%, var(--accent-color) 50%, #66fcf1 100%); box-shadow: 0 0 8px var(--accent-color); animation: pulse 2s infinite alternate;";
+        }
+
         const currentScore = a.score || 0;
         const currentNotes = a.notes || "";
 
@@ -485,24 +798,31 @@ function renderDashboard() {
 
         const cssBadgeClass = a.status.toLowerCase().replace(/\s+/g, '-');
 
-        card.innerHTML = `
-            <img src="${a.image}" class="card-thumb" style="height: 140px;">
-            <div class="card-details" style="height: auto; gap: 8px;">
-                <div>
-                    <div class="card-header">
-                        <div class="anime-title">${a.title}</div>
+        // Extract the original MAL ID number from the tracked show data to feed the engine
+const rawIdMatch = a.image.match(/\/anime\/(\d+)/);
+const resolvedMalId = rawIdMatch ? rawIdMatch[1] : 0;
+
+card.innerHTML = `
+    <img src="${a.image}" class="card-thumb" onclick="${resolvedMalId ? `openAnimeDetails(${resolvedMalId})` : "alert('Detailed view unavailable for this custom entry')"}" style="height: 140px; cursor: pointer;">
+    <div class="card-details" style="height: auto; gap: 8px;">
+        <div>
+            <div class="card-header">
+                <div class="anime-title" onclick="${resolvedMalId ? `openAnimeDetails(${resolvedMalId})` : "alert('Detailed view unavailable for this custom entry')"}" style="cursor: pointer;">${a.title}</div>
                         <button class="status-badge ${cssBadgeClass}">${a.status}</button>
                     </div>
                     ${airingScheduleHTML}
-                    <div class="episode-module" style="margin-top: 8px;">
-                        <div class="counter-row">
-                            <span class="ep-label">Ep:</span>
-                            <button class="ep-btn ep-minus">-</button>
-                            <span class="ep-count" style="cursor: pointer; text-decoration: underline dotted; min-width: 45px; text-align: center;" title="Click to jump to episode">${a.currentEp} / ${displayTotal}</span>
-                            <button class="ep-btn ep-plus">+</button>
-                        </div>
-                        <div class="progress-bar-track"><div class="progress-fill" style="width:${pct}%"></div></div>
-                    </div>
+                   <div class="episode-module" style="margin-top: 8px;">
+    <div class="counter-row">
+        <button class="ep-btn ep-minus">-</button>
+        <span class="ep-count" style="cursor: pointer; text-decoration: underline dotted; min-width: 45px; text-align: center;" title="Click to jump to episode">
+            ${statusText} (${airedCount}/${displayTotal}) | My Ep: ${a.currentEp}
+        </span>
+        <button class="ep-btn ep-plus">+</button>
+    </div>
+    <div class="progress-bar-track">
+        <div class="progress-fill" style="width:${pct}%; ${progressStyleOverride}"></div>
+    </div>
+</div>
                     <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 12px; color: #aaa;">
                         <span>Score:</span>
                         <select class="score-selector" style="background-color: #111217; color: white; border: 1px solid #333; padding: 2px 4px; border-radius: 4px; font-size: 11px; outline: none; cursor: pointer;">
@@ -541,4 +861,88 @@ document.addEventListener("click", (e) => {
     }
 });
 
-loadCatalog("airing");
+function getAiredEpisodesCount(airedFromStr, totalEp) {
+    if (!airedFromStr) return 1;
+    const premiereDate = new Date(airedFromStr);
+    if (isNaN(premiereDate.getTime())) return 1;
+    
+    const now = new Date();
+    const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
+    const jstNow = new Date(utc + (3600000 * 9));
+    
+    const timeDiff = jstNow.getTime() - premiereDate.getTime();
+    if (timeDiff <= 0) return 0; 
+    
+    const weeksElapsed = Math.floor(timeDiff / (1000 * 60 * 60 * 24 * 7));
+    const calculatedCurrent = weeksElapsed + 1;
+    
+    if (totalEp > 0 && calculatedCurrent > totalEp) {
+        return totalEp;
+    }
+    return calculatedCurrent;
+}
+
+// Function to handle the back button click safely
+function goBackToPreviousView() {
+    switchView(previousView);
+}
+// Function to fetch and display extensive anime details
+function openAnimeDetails(malId) {
+    // Switch to details section immediately
+    switchView("details");
+    
+    const detailsContainer = document.getElementById("detailsDisplayContent");
+    if (!detailsContainer) return;
+    
+    // Show a clean loading state
+    detailsContainer.innerHTML = '<div class="loading-msg">Fetching detailed info hub data...</div>';
+    
+    // Fetch individual show information by MAL ID
+    fetch(`https://api.jikan.moe/v4/anime/${malId}`)
+        .then(res => res.json())
+        .then(json => {
+            const anime = json.data;
+            if (!anime) {
+                detailsContainer.innerHTML = '<div class="empty-text">Failed to load details. Try again.</div>';
+                return;
+            }
+            
+            // Extract attributes safely with fallbacks
+            const title = anime.title || "Unknown Title";
+            const synopsis = anime.synopsis || "No synopsis available for this title.";
+            const imageUrl = anime.images.jpg.large_image_url || anime.images.jpg.image_url;
+            const score = anime.score ? `⭐ ${anime.score}` : "Unrated";
+            const episodes = anime.episodes ? `${anime.episodes} Ep` : "? Ep";
+            const status = anime.status || "Unknown Status";
+            const studios = anime.studios && anime.studios.length > 0 ? anime.studios.map(s => s.name).join(", ") : "N/A";
+            const genres = anime.genres && anime.genres.length > 0 ? anime.genres.map(g => g.name).join(", ") : "N/A";
+            
+            // Build a responsive, beautiful details layout wrapper
+            detailsContainer.innerHTML = `
+                <div style="display: flex; flex-wrap: wrap; gap: 30px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 25px; margin-top: 10px;">
+                    <div style="flex: 1; min-width: 250px; max-width: 300px; text-align: center;">
+                        <img src="${imageUrl}" style="width: 100%; border-radius: 6px; box-shadow: 0 4px 10px rgba(0,0,0,0.5); margin-bottom: 15px;">
+                        <div style="font-size: 18px; font-weight: bold; color: var(--accent-color); margin-bottom: 8px;">${score}</div>
+                        <div style="font-size: 14px; margin-bottom: 5px; color: var(--text-main);"><strong>Status:</strong> ${status}</div>
+                        <div style="font-size: 14px; margin-bottom: 5px; color: var(--text-main);"><strong>Episodes:</strong> ${episodes}</div>
+                    </div>
+                    <div style="flex: 2; min-width: 300px; display: flex; flex-direction: column; gap: 15px;">
+                        <h1 style="margin: 0; font-size: 28px; color: var(--text-main);">${title}</h1>
+                        <div style="font-size: 14px; color: var(--text-muted);">
+                            <span style="margin-right: 15px;"><strong>Studios:</strong> ${studios}</span>
+                            <span><strong>Genres:</strong> ${genres}</span>
+                        </div>
+                        <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 5px 0;">
+                        <div>
+                            <h3 style="margin: 0 0 8px 0; color: var(--text-main); font-size: 18px;">Synopsis</h3>
+                            <p style="margin: 0; font-size: 14px; line-height: 1.6; color: var(--text-main); text-align: justify;">${synopsis}</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        })
+        .catch(err => {
+            console.error(err);
+            detailsContainer.innerHTML = '<div class="empty-text">Rate limit hit or connection failed. Try again shortly.</div>';
+        });
+}
